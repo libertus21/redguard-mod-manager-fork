@@ -96,15 +96,54 @@ public class DialogueEditor {
         dialogueListLayout = new SpringLayout();
         dialogueListPanel = new JPanel(dialogueListLayout);
 
-        rtxDatabase.stream()
+        // Get filtered entries
+        java.util.List<RtxEntry> filteredEntries = rtxDatabase.stream()
                 .filter(this::matchesFilter)
-                .forEach(this::createTextField);
+                .toList();
+
+        // Auto-sort by middle part when using experimental filter
+        if (!currentExperimentalFilter.isEmpty()) {
+            filteredEntries = filteredEntries.stream()
+                    .sorted((entry1, entry2) -> {
+                        String label1 = entry1.getLabel().toLowerCase();
+                        String label2 = entry2.getLabel().toLowerCase();
+                        
+                        // Get the middle part (everything except first and last character)
+                        String middle1 = getMiddlePart(label1);
+                        String middle2 = getMiddlePart(label2);
+                        
+                        // First sort by middle part
+                        int middleCompare = middle1.compareTo(middle2);
+                        if (middleCompare != 0) {
+                            return middleCompare;
+                        }
+                        
+                        // If middle parts are the same, sort by last character (a, b, c, d...)
+                        char last1 = label1.charAt(label1.length() - 1);
+                        char last2 = label2.charAt(label2.length() - 1);
+                        return Character.compare(last1, last2);
+                    })
+                    .toList();
+        }
+
+        // Create text fields for sorted entries
+        filteredEntries.forEach(this::createTextField);
 
         scrollPane = new JScrollPane(dialogueListPanel, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scrollPane.setPreferredSize(new Dimension(800, 560));
         scrollPane.getVerticalScrollBar().setUnitIncrement(4);
         scrollPane.getVerticalScrollBar().addAdjustmentListener(_ -> lastFoundIndex = (scrollPane.getVerticalScrollBar().getValue() + 20) / 30);
         window.add(scrollPane, BorderLayout.CENTER);
+    }
+
+    /**
+     * Get the middle part of a label (everything except first and last character).
+     */
+    private String getMiddlePart(String label) {
+        if (label.length() <= 2) {
+            return ""; // No middle part for labels of 2 characters or less
+        }
+        return label.substring(1, label.length() - 1);
     }
 
     private void createTextField(RtxEntry rtxEntry) {
@@ -258,6 +297,11 @@ public class DialogueEditor {
             }
         });
         bottomPanel.add(clearExperimentalButton);
+        
+        // Info label for experimental filter
+        JLabel infoLabel = new JLabel("(Auto-ordena por tema)");
+        infoLabel.setForeground(Color.GRAY);
+        bottomPanel.add(infoLabel);
         bottomPanel.add(Box.createHorizontalStrut(15));
 
         // Search bar and button for finding label or subtitle matches
@@ -309,32 +353,32 @@ public class DialogueEditor {
             }
 
             if (foundEntry != null) {
-                // Check label
+            // Check label
                 if (foundEntry.getLabel().toLowerCase().contains(findText)) {
+                found = true;
+            } else {
+                // Check text field
+                int textPos = foundSubtitleField.getText().toLowerCase().indexOf(findText);
+                if (textPos != -1) {
                     found = true;
-                } else {
-                    // Check text field
-                    int textPos = foundSubtitleField.getText().toLowerCase().indexOf(findText);
-                    if (textPos != -1) {
-                        found = true;
-                        // Select found text
-                        foundSubtitleField.requestFocus();
-                        foundSubtitleField.setCaretPosition(textPos);
-                        foundSubtitleField.moveCaretPosition(textPos + findText.length());
-                    }
+                    // Select found text
+                    foundSubtitleField.requestFocus();
+                    foundSubtitleField.setCaretPosition(textPos);
+                    foundSubtitleField.moveCaretPosition(textPos + findText.length());
+                }
+            }
+
+            if (found) {
+                // Deselect last found subtitle text
+                JTextField lastFoundSubtitleField = subtitleFields.get(lastFoundIndex);
+                if (lastFoundSubtitleField != null) {
+                    lastFoundSubtitleField.setCaretPosition(0);
+                    lastFoundSubtitleField.moveCaretPosition(0);
                 }
 
-                if (found) {
-                    // Deselect last found subtitle text
-                    JTextField lastFoundSubtitleField = subtitleFields.get(lastFoundIndex);
-                    if (lastFoundSubtitleField != null) {
-                        lastFoundSubtitleField.setCaretPosition(0);
-                        lastFoundSubtitleField.moveCaretPosition(0);
-                    }
-
-                    scrollPane.getVerticalScrollBar().setValue(subtitleFields.get(nextIndex).getY());
-                    lastFoundIndex = nextIndex;
-                    break;
+                scrollPane.getVerticalScrollBar().setValue(subtitleFields.get(nextIndex).getY());
+                lastFoundIndex = nextIndex;
+                break;
                 }
             }
         }
@@ -493,6 +537,7 @@ public class DialogueEditor {
 
     /**
      * Apply experimental filter based on first letter and final letters a-z.
+     * Automatically sorts by middle part (topic).
      */
     private void applyExperimentalFilter(String firstLetter) {
         if (firstLetter.length() != 1) {
@@ -538,6 +583,7 @@ public class DialogueEditor {
         
         return true; // Show entries that start with the letter even if no final letter
     }
+
 
     /**
      * Refresh the dialogue list by recreating all text fields with current filter.
@@ -659,10 +705,10 @@ public class DialogueEditor {
                 if (matchesFilter(rtxEntry)) {
                     if (fieldIndex < subtitleFields.size()) {
                         JTextField subtitleField = subtitleFields.get(fieldIndex);
-                        String text = subtitleField.getText();
-                        if (subtitleField.getBackground().equals(MODIFIED_COLOR)) {
-                            writer.write(i + "\t" + rtxEntry.getLabel() + "\t" + text);
-                            writer.newLine();
+                String text = subtitleField.getText();
+                if (subtitleField.getBackground().equals(MODIFIED_COLOR)) {
+                    writer.write(i + "\t" + rtxEntry.getLabel() + "\t" + text);
+                    writer.newLine();
                         }
                         fieldIndex++;
                     }
