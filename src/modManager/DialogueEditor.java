@@ -15,6 +15,8 @@ import java.awt.event.MouseEvent;
 import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import static modManager.RedguardModManager.logger;
 
@@ -250,7 +252,6 @@ public class DialogueEditor {
         playStopButton = ModManagerUtils.createButton(bottomPanel, "▶", _ -> playOrStopSelectedAudio());
         bottomPanel.add(Box.createHorizontalStrut(25));
 
-
         // Experimental filter bar for first letter filtering
         bottomPanel.add(new JLabel("Filtro Experimental (1ra letra):"));
         experimentalFilterBar = new JTextField(3);
@@ -272,6 +273,28 @@ public class DialogueEditor {
             }
         });
         bottomPanel.add(clearExperimentalButton);
+        
+        // Botón para filtrar por audio y organizar en carpetas
+        JButton audioFilterButton = new JButton("🎙️ Filtrar Audio");
+        audioFilterButton.setToolTipText("Filtrar diálogos con audio y organizar por carpeta de conversación");
+        audioFilterButton.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                filterByAudioAndOrganize();
+            }
+        });
+        bottomPanel.add(audioFilterButton);
+
+        // También agrega un botón para limpiar este filtro
+        JButton clearAudioFilterButton = new JButton("✕ Audio");
+        clearAudioFilterButton.setToolTipText("Limpiar filtro de audio");
+        clearAudioFilterButton.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                clearAudioFilter();
+            }
+        });
+        bottomPanel.add(clearAudioFilterButton);
         
         // Button to export filtered dialogues to RTX Changes file
         JButton exportFilteredButton = new JButton("📄 Exportar");
@@ -390,7 +413,6 @@ public class DialogueEditor {
         }
     }
 
-
     /**
      * Check if an RtxEntry matches the current filter criteria.
      * Only supports experimental filter (first letter + final letters a-z).
@@ -425,6 +447,328 @@ public class DialogueEditor {
         currentExperimentalFilter = "";
         experimentalFilterBar.setText("");
         refreshDialogueList();
+    }
+
+    /**
+     * Filtrar diálogos que tienen audio y organizarlos por carpeta de conversación.
+     * Respeta el filtro actual (por letra) si está activo.
+     */
+    private void filterByAudioAndOrganize() {
+        // Primero, aplicar filtro para mostrar solo entradas con audio Y que cumplan con el filtro actual
+        List<RtxEntry> entriesWithAudio = rtxDatabase.stream()
+                .filter(entry -> entry.hasAudio() && matchesFilter(entry))
+                .toList();
+        
+        if (entriesWithAudio.isEmpty()) {
+            ModManagerUtils.showWarning(window, "No se encontraron diálogos con archivos de audio que coincidan con el filtro actual.");
+            return;
+        }
+        
+        // Organizar por carpeta de conversación (parte media de la etiqueta)
+        Map<String, List<RtxEntry>> conversationFolders = new TreeMap<>();
+        
+        for (RtxEntry entry : entriesWithAudio) {
+            String label = entry.getLabel().toLowerCase();
+            String folderName = getConversationFolderName(label);
+            
+            conversationFolders
+                    .computeIfAbsent(folderName, k -> new ArrayList<>())
+                    .add(entry);
+        }
+        
+        // Mostrar información sobre el filtro actual
+        String filterInfo = "";
+        if (!currentExperimentalFilter.isEmpty()) {
+            filterInfo = String.format("\n🔍 Filtro actual: '%s'", currentExperimentalFilter.toUpperCase());
+        }
+        
+        // Mostrar diálogo con la organización propuesta
+        showAudioOrganizationDialog(conversationFolders, filterInfo);
+    }
+
+    /**
+     * Obtener el nombre de la carpeta de conversación basado en la etiqueta.
+     * Para etiquetas como "kria", "krib", "kric" -> carpeta "kri"
+     */
+    private String getConversationFolderName(String label) {
+        if (label.length() <= 2) {
+            return label; // No hay parte media para etiquetas cortas
+        }
+        
+        // La carpeta es todo excepto la última letra (que indica secuencia a, b, c, d...)
+        return label.substring(0, label.length() - 1);
+    }
+
+    /**
+     * Mostrar diálogo con la organización propuesta de archivos de audio.
+     */
+    private void showAudioOrganizationDialog(Map<String, List<RtxEntry>> conversationFolders, String filterInfo) {
+        StringBuilder organizationInfo = new StringBuilder();
+        organizationInfo.append("=== ORGANIZACIÓN DE AUDIOS POR CONVERSACIÓN ===\n");
+        organizationInfo.append(filterInfo).append("\n\n");
+        
+        int totalAudios = 0;
+        int totalFolders = conversationFolders.size();
+        
+        for (Map.Entry<String, List<RtxEntry>> folder : conversationFolders.entrySet()) {
+            String folderName = folder.getKey();
+            List<RtxEntry> entries = folder.getValue();
+            
+            //organizationInfo.append(String.format("📁 CARPETA: %s\n", folderName.toUpperCase()));
+            //organizationInfo.append(String.format("   Archivos: %d\n", entries.size()));
+            
+            // Mostrar los primeros 3 archivos como ejemplo
+            for (int i = 0; i < Math.min(3, entries.size()); i++) {
+                RtxEntry entry = entries.get(i);
+                //organizationInfo.append(String.format("   • %s.wav\n", entry.getLabel()));
+            }
+            
+            if (entries.size() > 3) {
+                //organizationInfo.append(String.format("   ... y %d más\n", entries.size() - 3));
+            }
+            
+            //organizationInfo.append("\n");
+            totalAudios += entries.size();
+        }
+        
+        organizationInfo.append("==================\n");
+        organizationInfo.append(String.format("Total carpetas: %d\n", totalFolders));
+        organizationInfo.append(String.format("Total archivos de audio: %d\n\n", totalAudios));
+        
+        // Opciones para el usuario
+        Object[] options = {"Aplicar Filtro", "Exportar Organizados", "Cancelar"};
+        int choice = JOptionPane.showOptionDialog(
+                window,
+                organizationInfo.toString(),
+                "Organización de Audios por Conversación",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.INFORMATION_MESSAGE,
+                null,
+                options,
+                options[0]
+        );
+        
+        switch (choice) {
+            case 0: // Aplicar Filtro
+                applyAudioFilter(conversationFolders);
+                break;
+            case 1: // Exportar Organizados
+                exportOrganizedAudio(conversationFolders);
+                break;
+            // case 2: Cancelar - no hacer nada
+        }
+    }
+
+    /**
+     * Aplicar filtro para mostrar solo los diálogos con audio organizados por conversación.
+     * Mantiene el filtro actual si existe.
+     */
+    private void applyAudioFilter(Map<String, List<RtxEntry>> conversationFolders) {
+        // NO limpiar filtro experimental si está activo - mantenerlo
+        // currentExperimentalFilter se mantiene igual
+        // experimentalFilterBar se mantiene igual
+        
+        // Crear una lista plana de todas las entradas con audio
+        List<RtxEntry> allAudioEntries = conversationFolders.values().stream()
+                .flatMap(List::stream)
+                .sorted((e1, e2) -> {
+                    // Ordenar primero por carpeta de conversación, luego por letra final
+                    String folder1 = getConversationFolderName(e1.getLabel().toLowerCase());
+                    String folder2 = getConversationFolderName(e2.getLabel().toLowerCase());
+                    
+                    int folderCompare = folder1.compareTo(folder2);
+                    if (folderCompare != 0) {
+                        return folderCompare;
+                    }
+                    
+                    // Si misma carpeta, ordenar por letra final (a, b, c, d...)
+                    char last1 = e1.getLabel().charAt(e1.getLabel().length() - 1);
+                    char last2 = e2.getLabel().charAt(e2.getLabel().length() - 1);
+                    return Character.compare(last1, last2);
+                })
+                .toList();
+        
+        // Actualizar la interfaz para mostrar solo estas entradas
+        refreshAudioFilteredList(allAudioEntries);
+        
+        String filterInfo = currentExperimentalFilter.isEmpty() ? "" : String.format(" (con filtro '%s')", currentExperimentalFilter.toUpperCase());
+        JOptionPane.showMessageDialog(window, 
+                String.format("Filtro aplicado: Mostrando %d diálogos con audio organizados en %d conversaciones%s",
+                        allAudioEntries.size(), conversationFolders.size(), filterInfo),
+                "Filtro de Audio", 
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /**
+     * Refrescar la lista mostrando solo las entradas filtradas por audio.
+     */
+    private void refreshAudioFilteredList(List<RtxEntry> audioEntries) {
+        // Guardar modificaciones actuales antes de refrescar
+        saveCurrentModifications();
+        
+        // Limpiar campos existentes
+        subtitleFields.clear();
+        dialogueListPanel.removeAll();
+        
+        // Recrear campos de texto solo con entradas de audio
+        for (RtxEntry entry : audioEntries) {
+            createTextField(entry);
+        }
+        
+        // Actualizar tamaño del panel y refrescar
+        dialogueListPanel.setPreferredSize(new Dimension(0, 10 + subtitleFields.size() * 30));
+        dialogueListPanel.revalidate();
+        dialogueListPanel.repaint();
+        
+        // Reiniciar selección
+        selectedRtxEntry = null;
+        selectedLabelPanel = null;
+        lastFoundIndex = 0;
+    }
+
+    /**
+     * Exportar archivos de audio organizados en carpetas por conversación.
+     */
+    private void exportOrganizedAudio(Map<String, List<RtxEntry>> conversationFolders) {
+        // Pedir al usuario que seleccione la carpeta destino
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Seleccionar carpeta para exportar audios organizados");
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        
+        int option = chooser.showSaveDialog(window);
+        if (option != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        
+        File mainAudioFolder = chooser.getSelectedFile();
+        
+        // Crear la carpeta principal si no existe
+        if (!mainAudioFolder.exists()) {
+            if (!mainAudioFolder.mkdirs()) {
+                ModManagerUtils.showError(window, "No se pudo crear la carpeta principal: " + mainAudioFolder.getPath());
+                return;
+            }
+        }
+        
+        // Confirmar exportación
+        int totalAudios = conversationFolders.values().stream().mapToInt(List::size).sum();
+        int result = JOptionPane.showConfirmDialog(window,
+                String.format("Se exportarán %d archivos de audio organizados en %d carpetas de conversación.\n\n" +
+                        "Estructura:\n" +
+                        "%s/\n" +
+                        "├── carpeta1/\n" +
+                        "│   ├── audio1a.wav\n" +
+                        "│   ├── audio1b.wav\n" +
+                        "│   └── ...\n" +
+                        "├── carpeta2/\n" +
+                        "│   ├── audio2a.wav\n" +
+                        "│   └── ...\n" +
+                        "└── ...\n\n" +
+                        "¿Continuar?", totalAudios, conversationFolders.size(), mainAudioFolder.getName()),
+                "Confirmar Exportación Organizada",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        
+        if (result != JOptionPane.YES_OPTION) {
+            return;
+        }
+        
+        // Exportar archivos organizados en carpetas
+        int exportedCount = 0;
+        int folderCount = 0;
+        int errorCount = 0;
+        
+        for (Map.Entry<String, List<RtxEntry>> folder : conversationFolders.entrySet()) {
+            String folderName = folder.getKey();
+            List<RtxEntry> entries = folder.getValue();
+            
+            // Crear subcarpeta para esta conversación
+            File conversationFolder = new File(mainAudioFolder, folderName);
+            if (!conversationFolder.exists()) {
+                if (!conversationFolder.mkdirs()) {
+                    ModManagerUtils.showError(window, "No se pudo crear la carpeta: " + conversationFolder.getPath());
+                    errorCount++;
+                    continue;
+                }
+            }
+            
+            // Exportar cada archivo de audio en esta conversación
+            for (RtxEntry entry : entries) {
+                if (entry.hasAudio()) {
+                    File audioFile = new File(conversationFolder, entry.getLabel() + ".wav");
+                    try {
+                        AudioSystem.write(entry.audioInputStream(), AudioFileFormat.Type.WAVE, audioFile);
+                        exportedCount++;
+                    } catch (IOException e) {
+                        logger.warning("Error exporting audio file " + audioFile.getPath() + ": " + e.getMessage());
+                        errorCount++;
+                    }
+                }
+            }
+            
+            folderCount++;
+        }
+        
+        // Mostrar resumen
+        StringBuilder message = new StringBuilder();
+        message.append(String.format(
+                "✅ Exportación completada:\n" +
+                "• Archivos exportados: %d/%d\n" +
+                "• Carpetas creadas: %d\n" +
+                "• Errores: %d\n" +
+                "• Ubicación: %s\n\n",
+                exportedCount, totalAudios, folderCount, errorCount, mainAudioFolder.getPath()));
+        
+        message.append("La estructura de carpetas ayudará a organizar:\n");
+        message.append("• Cada carpeta representa una conversación\n");
+        message.append("• Los archivos dentro siguen la secuencia a, b, c, d...\n");
+        message.append("• Fácil localización de diálogos relacionados\n\n");
+        
+        // Mostrar estructura creada
+        message.append("Estructura creada:\n");
+        for (Map.Entry<String, List<RtxEntry>> folder : conversationFolders.entrySet()) {
+            String folderName = folder.getKey();
+            List<RtxEntry> entries = folder.getValue();
+            message.append(String.format("📁 %s/ (%d archivos)\n", folderName, entries.size()));
+        }
+        
+        JOptionPane.showMessageDialog(window, message.toString(),
+                "Exportación Organizada Completada", 
+                errorCount > 0 ? JOptionPane.WARNING_MESSAGE : JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /**
+     * Limpiar filtro de audio y mostrar todos los diálogos nuevamente.
+     */
+    private void clearAudioFilter() {
+        refreshDialogueList();
+        // Mensaje de confirmación corregido
+        JOptionPane.showMessageDialog(window, 
+                "Filtro de audio limpiado - mostrando todos los diálogos",
+                "Filtro Limpiado", 
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /**
+     * Guardar las modificaciones actuales antes de refrescar la lista.
+     */
+    private void saveCurrentModifications() {
+        for (int i = 0; i < subtitleFields.size(); i++) {
+            JTextField textField = subtitleFields.get(i);
+            if (textField.getBackground().equals(MODIFIED_COLOR)) {
+                // Encontrar la entrada RtxEntry correspondiente
+                int fieldCount = 0;
+                for (RtxEntry entry : rtxDatabase.stream().toList()) {
+                    if (matchesFilter(entry)) {
+                        if (fieldCount == i) {
+                            entry.setSubtitle(textField.getText());
+                            break;
+                        }
+                        fieldCount++;
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -908,7 +1252,6 @@ public class DialogueEditor {
         return true; // Show entries that start with the letter even if no final letter
     }
 
-
     /**
      * Refresh the dialogue list by recreating all text fields with current filter.
      */
@@ -1201,9 +1544,4 @@ public class DialogueEditor {
             rtxDatabase.stream().forEach(rtxEntry -> exportAudio(rtxEntry, new File(selectedFile + "/" + Utils.validFilename(rtxEntry.getLabel()) + ".wav")));
         }
     }
-
-
-
-
-
 }
