@@ -486,19 +486,7 @@ public class DialogueEditor {
         showAudioOrganizationDialog(conversationFolders, filterInfo);
     }
 
-    /**
-     * Obtener el nombre de la carpeta de conversación basado en la etiqueta.
-     * Para etiquetas como "kria", "krib", "kric" -> carpeta "kri"
-     */
-    private String getConversationFolderName(String label) {
-        if (label.length() <= 2) {
-            return label; // No hay parte media para etiquetas cortas
-        }
-        
-        // La carpeta es todo excepto la última letra (que indica secuencia a, b, c, d...)
-        return label.substring(0, label.length() - 1);
-    }
-
+ 
     /**
      * Mostrar diálogo con la organización propuesta de archivos de audio.
      */
@@ -1544,4 +1532,91 @@ public class DialogueEditor {
             rtxDatabase.stream().forEach(rtxEntry -> exportAudio(rtxEntry, new File(selectedFile + "/" + Utils.validFilename(rtxEntry.getLabel()) + ".wav")));
         }
     }
+    /**
+ * Obtener el nombre descriptivo de la carpeta basado en el código de audio (solo Brennan).
+ */
+private String getConversationFolderName(String label) {
+    if (label.length() < 2) {
+        return label;
+    }
+    
+    char firstChar = label.charAt(0);
+    char secondChar = label.charAt(1);
+    
+    // Solo procesar si es Brennan (B)
+    if (Character.toLowerCase(firstChar) != 'b') {
+        return String.format("%s - Diálogos", String.valueOf(firstChar).toUpperCase());
+    }
+    
+    String topicName = getBrennanTopic(secondChar);
+    
+    // Si encontramos un tema específico, usar "Brennan - Tema", sino "Brennan - Diálogos"
+    if (!topicName.isEmpty() && !topicName.equals("Desconocido")) {
+        return String.format("Brennan - %s", topicName);
+    } else {
+        return "Brennan - Diálogos";
+    }
+}
+
+/**
+ * Temas específicos de Brennan.
+ */
+private String getBrennanTopic(char topicChar) {
+    switch (Character.toLowerCase(topicChar)) {
+        case 'i': return "Iszara";
+        case 'l': return "League";
+        case 's': return "Stros M'Kai";
+        case 'd': return "Draggin Tale";
+        case 'e': return "Empire";
+        case 'r': return "Pirate Haven";
+        case 'g': return "Gremlin";
+        case 'n': return "Saludo";
+        case 'h': return "Saludo";
+        case 'f': return "Favis";
+        case 't': return "Torch";
+        case 'o': return "Compass";
+        case 'a': return "Bye";
+        case '1': case '2': case '3': case '4': case '5': 
+            return "Diálogo " + topicChar;
+        default: return "Desconocido";
+    }
+}
+
+/**
+ * Mostrar todos los temas conocidos para Brennan.
+ */
+private void showBrennanTopics() {
+    StringBuilder topicsInfo = new StringBuilder();
+    topicsInfo.append("🎭 Temas de conversación de BRENNAN:\n\n");
+    
+    // Temas principales de Brennan
+    String[] brennanTopics = {
+        "i - Iszara",
+        "l - League", 
+        "s - Stros M'Kai",
+        "d - Draggin Tale",
+        "e - Empire",
+        "r - Pirate Haven",
+        "g - Gremlin",
+        "f - Favis",
+        "t - Torch", 
+        "o - Compass",
+        "a - Bye",
+        "n - Saludo",
+        "h - Saludo"
+    };
+    
+    for (String topic : brennanTopics) {
+        topicsInfo.append("• ").append(topic).append("\n");
+    }
+    
+    topicsInfo.append("\n🎙️ Ejemplos de organización:\n");
+    topicsInfo.append("• bia, bib → Brennan - Iszara\n");
+    topicsInfo.append("• bla, blb → Brennan - League\n");
+    topicsInfo.append("• bna, bnb → Brennan - Diálogos\n");
+    topicsInfo.append("• bh3a, bh3c → Brennan - Diálogos\n");
+    
+    JOptionPane.showMessageDialog(window, topicsInfo.toString(), 
+            "Temas de Brennan", JOptionPane.INFORMATION_MESSAGE);
+}
 }
