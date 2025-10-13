@@ -298,8 +298,19 @@ public class DialogueEditor {
         });
         bottomPanel.add(clearExperimentalButton);
         
+        // Button to export filtered dialogues to RTX Changes file
+        JButton exportFilteredButton = new JButton("📄 Exportar");
+        exportFilteredButton.setToolTipText("Exporta los diálogos filtrados a un archivo RTX Changes");
+        exportFilteredButton.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                exportFilteredDialogues();
+            }
+        });
+        bottomPanel.add(exportFilteredButton);
+        
         // Info label for experimental filter
-        JLabel infoLabel = new JLabel("(Auto-ordena por tema)");
+        JLabel infoLabel = new JLabel("(Auto-ordena)");
         infoLabel.setForeground(Color.GRAY);
         bottomPanel.add(infoLabel);
         bottomPanel.add(Box.createHorizontalStrut(15));
@@ -557,6 +568,55 @@ public class DialogueEditor {
         currentExperimentalFilter = "";
         experimentalFilterBar.setText("");
         refreshDialogueList();
+    }
+
+    /**
+     * Export all filtered dialogues to an RTX Changes file for translation.
+     */
+    private void exportFilteredDialogues() {
+        // Check if there's an active filter
+        if (currentExperimentalFilter.isEmpty()) {
+            ModManagerUtils.showWarning(window, "Por favor, aplica un filtro experimental primero (ej: K, P, B).");
+            return;
+        }
+        
+        // Ask user to select a mod
+        Mod mod = RedguardModManager.showModSelectionDialog(window, 
+                "Elige un mod para exportar los diálogos filtrados.",
+                "Exportar Diálogos Filtrados");
+        if (mod == null) return;
+        
+        // Create the RTX Changes file path
+        File changesFile = RedguardModManager.getModPath(mod).resolve(RedguardModManager.RTX_CHANGES).toFile();
+        
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(changesFile))) {
+            int exportedCount = 0;
+            
+            // Iterate through all entries in the database
+            for (int i = 0; i < rtxDatabase.size(); i++) {
+                RtxEntry rtxEntry = rtxDatabase.get(i);
+                
+                // Check if this entry matches the current filter
+                if (matchesFilter(rtxEntry)) {
+                    // Write the entry in RTX Changes format: index\tlabel\tsubtitle
+                    writer.write(i + "\t" + rtxEntry.getLabel() + "\t" + rtxEntry.getSubtitle());
+                    writer.newLine();
+                    exportedCount++;
+                }
+            }
+            
+            // Show success message
+            JOptionPane.showMessageDialog(window, 
+                    String.format("✅ Se exportaron %d diálogos filtrados a:\n%s\n\nAhora puedes editar el archivo y traducir los diálogos.", 
+                            exportedCount, changesFile.getPath()),
+                    "Exportación Exitosa", 
+                    JOptionPane.INFORMATION_MESSAGE);
+            
+            logger.info("Exported " + exportedCount + " filtered dialogues to: " + changesFile.getPath());
+            
+        } catch (IOException e) {
+            ModManagerUtils.showError(window, "Error al exportar diálogos: " + e.getMessage());
+        }
     }
 
     /**
