@@ -31,10 +31,8 @@ public class DialogueEditor {
     private JPanel selectedLabelPanel;
     private JButton playStopButton;
     private JTextField searchBar;
-    private JTextField filterBar;
     private JTextField experimentalFilterBar;
     private int lastFoundIndex;
-    private String currentFilter;
     private String currentExperimentalFilter;
 
     // RTX Database
@@ -47,7 +45,6 @@ public class DialogueEditor {
         selectedRtxEntry = null;
         selectedLabelPanel = null;
         currentAudioClip = null;
-        currentFilter = "";
         currentExperimentalFilter = "";
         createAndShowGUI();
     }
@@ -253,32 +250,10 @@ public class DialogueEditor {
         playStopButton = ModManagerUtils.createButton(bottomPanel, "▶", _ -> playOrStopSelectedAudio());
         bottomPanel.add(Box.createHorizontalStrut(25));
 
-        // Filter bar and button for filtering by NPC name
-        bottomPanel.add(new JLabel("Filtrar NPC (ej: prnell, favis, pf, pfv):"));
-        filterBar = new JTextField(8);
-        filterBar.addActionListener(_ -> applyFilter());
-        bottomPanel.add(filterBar);
-        JButton filterButton = new JButton("✓");
-        filterButton.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                applyFilter();
-            }
-        });
-        bottomPanel.add(filterButton);
-        JButton clearFilterButton = new JButton("✕");
-        clearFilterButton.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                clearFilter();
-            }
-        });
-        bottomPanel.add(clearFilterButton);
-        bottomPanel.add(Box.createHorizontalStrut(15));
 
         // Experimental filter bar for first letter filtering
         bottomPanel.add(new JLabel("Filtro Experimental (1ra letra):"));
-        JTextField experimentalFilterBar = new JTextField(3);
+        experimentalFilterBar = new JTextField(3);
         experimentalFilterBar.addActionListener(_ -> applyExperimentalFilter(experimentalFilterBar.getText()));
         bottomPanel.add(experimentalFilterBar);
         JButton experimentalFilterButton = new JButton("🔬");
@@ -333,8 +308,6 @@ public class DialogueEditor {
         // Buttons
         ModManagerUtils.createButton(bottomPanel, "Add Entry", _ -> addRtxEntry());
         ModManagerUtils.createButton(bottomPanel, "Delete Entry", _ -> deleteSelectedRtxEntry());
-        bottomPanel.add(Box.createHorizontalStrut(15));
-        ModManagerUtils.createButton(bottomPanel, "Analizar NPCs", _ -> analyzeNPCs());
         bottomPanel.add(Box.createHorizontalStrut(15));
         ModManagerUtils.createButton(bottomPanel, "Save to Mod", _ -> saveToMod());
     }
@@ -395,155 +368,19 @@ public class DialogueEditor {
         }
     }
 
-    /**
-     * Apply the filter by NPC name/label and refresh the dialogue list.
-     */
-    private void applyFilter() {
-        currentFilter = filterBar.getText().trim();
-        refreshDialogueList();
-    }
 
     /**
      * Check if an RtxEntry matches the current filter criteria.
-     * Supports both NPC name in subtitle text and audio code prefixes.
+     * Only supports experimental filter (first letter + final letters a-z).
      */
     private boolean matchesFilter(RtxEntry entry) {
-        // If no filters are active, show all entries
-        if (currentFilter.isEmpty() && currentExperimentalFilter.isEmpty()) {
+        // If no experimental filter is active, show all entries
+        if (currentExperimentalFilter.isEmpty()) {
             return true;
         }
         
-        String label = entry.getLabel().toLowerCase();
-        String subtitle = entry.getSubtitle().toLowerCase();
-        
-        // Check experimental filter first (first letter + final letters a-z)
-        if (!currentExperimentalFilter.isEmpty()) {
-            return matchesExperimentalFilter(entry);
-        }
-        
-        // Check regular filter
-        if (!currentFilter.isEmpty()) {
-            String filter = currentFilter.toLowerCase();
-            
-            // 1. Check if filter matches the audio code directly
-            if (label.contains(filter)) {
-                return true;
-            }
-            
-            // 2. Check if filter matches the audio code prefix (2-3 characters)
-            if (filter.length() >= 2 && label.startsWith(filter)) {
-                return true;
-            }
-            
-            // 3. Check if NPC name appears in the subtitle text
-            if (subtitle.contains(filter)) {
-                return true;
-            }
-            
-            // 4. Check if this code belongs to a known NPC based on content analysis
-            return isCodeForNPC(entry, filter);
-        }
-        
-        return true;
-    }
-
-    /**
-     * Check if a code belongs to a specific NPC based on content analysis.
-     */
-    private boolean isCodeForNPC(RtxEntry entry, String npcFilter) {
-        String subtitle = entry.getSubtitle().toLowerCase();
-        String label = entry.getLabel().toLowerCase();
-        
-        // Direct name matching
-        if (subtitle.contains(npcFilter)) {
-            return true;
-        }
-        
-        // Known NPC patterns from subtitle analysis
-        switch (npcFilter.toLowerCase()) {
-            case "brennan":
-                return subtitle.contains("brennan") || subtitle.contains("captain") ||
-                       subtitle.contains("commander") || subtitle.contains("sir");
-                       
-            case "cyrus":
-                return subtitle.contains("cyrus") || subtitle.contains("imperial") ||
-                       subtitle.contains("emperor") || subtitle.contains("legion");
-                       
-            case "prnell":
-                return subtitle.contains("prnell") || label.startsWith("p") ||
-                       (label.startsWith("pf") && subtitle.contains("friend"));
-                       
-            case "favis":
-                return subtitle.contains("favis") || subtitle.contains("bell") ||
-                       subtitle.contains("ring") || subtitle.contains("nuisance");
-                       
-            case "gorrick":
-                return subtitle.contains("gorrick") || label.startsWith("g") ||
-                       (label.startsWith("gt") && subtitle.contains("torch"));
-                       
-            case "torch":
-                return subtitle.contains("torch") || subtitle.contains("fire") ||
-                       subtitle.contains("flame") || subtitle.contains("light");
-                       
-            case "compass":
-                return subtitle.contains("compass") || subtitle.contains("direction") ||
-                       subtitle.contains("north") || subtitle.contains("south");
-                       
-            case "feather":
-                return subtitle.contains("feather") || subtitle.contains("bird") ||
-                       subtitle.contains("fly") || subtitle.contains("wind");
-                       
-            case "iszara":
-                return subtitle.contains("iszara") || subtitle.contains("league") ||
-                       subtitle.contains("pirates") || subtitle.contains("sea");
-                       
-            case "league":
-                return subtitle.contains("league") || subtitle.contains("pirates") ||
-                       subtitle.contains("ship") || subtitle.contains("sail");
-                       
-            case "maiko":
-                return subtitle.contains("maiko") || subtitle.contains("samurai") ||
-                       subtitle.contains("sword") || subtitle.contains("honor");
-                       
-            case "guard":
-            case "guards":
-                return subtitle.contains("guard") || subtitle.contains("soldier") ||
-                       subtitle.contains("patrol") || subtitle.contains("watch");
-                       
-            case "merchant":
-                return subtitle.contains("merchant") || subtitle.contains("trader") ||
-                       subtitle.contains("buy") || subtitle.contains("sell") ||
-                       subtitle.contains("gold") || subtitle.contains("coin");
-                       
-            case "citizen":
-                return subtitle.contains("citizen") || subtitle.contains("town") ||
-                       subtitle.contains("village") || subtitle.contains("local");
-                       
-            case "pf":
-                // PF pattern: Prnell talking about Favis
-                return label.startsWith("pf") || 
-                       (subtitle.contains("prnell") && subtitle.contains("favis"));
-                       
-            case "pfv":
-                // PFV pattern: Specific conversation about Favis
-                return label.startsWith("pfv") ||
-                       (subtitle.contains("friend") && subtitle.contains("nuisance"));
-                       
-            default:
-                // For any other filter, try to find it in the subtitle
-                return subtitle.contains(npcFilter);
-        }
-    }
-
-    /**
-     * Clear the filter and show all dialogues.
-     */
-    private void clearFilter() {
-        currentFilter = "";
-        filterBar.setText("");
-        currentExperimentalFilter = "";
-        experimentalFilterBar.setText("");
-        refreshDialogueList();
+        // Check experimental filter (first letter + final letters a-z)
+        return matchesExperimentalFilter(entry);
     }
 
     /**
@@ -555,9 +392,7 @@ public class DialogueEditor {
             return; // Only accept single character
         }
         
-        currentFilter = ""; // Clear regular filter
         currentExperimentalFilter = firstLetter.toLowerCase();
-        filterBar.setText(""); // Clear regular filter bar
         refreshDialogueList();
     }
 
@@ -605,10 +440,21 @@ public class DialogueEditor {
                 }
             }
             
-            // Show success message
-            JOptionPane.showMessageDialog(window, 
-                    String.format("✅ Se exportaron %d diálogos filtrados a:\n%s\n\nAhora puedes editar el archivo y traducir los diálogos.", 
-                            exportedCount, changesFile.getPath()),
+            // Show success message with instructions
+            String message = String.format(
+                    "✅ Se exportaron %d diálogos filtrados a:\n%s\n\n" +
+                    "📝 PASOS PARA TRADUCIR:\n" +
+                    "1. Abre el archivo con un editor de texto (Notepad++, VS Code, etc.)\n" +
+                    "2. Traduce SOLO los textos después del segundo TAB\n" +
+                    "   Ejemplo: 0<TAB>kria<TAB>Aquí traduces el texto\n" +
+                    "3. Guarda el archivo (Ctrl+S)\n" +
+                    "4. En el Mod Manager principal, presiona 'Apply Changes'\n" +
+                    "5. ¡Los diálogos traducidos aparecerán en el juego!\n\n" +
+                    "⚠️ IMPORTANTE: NO modifiques el índice ni el código (columnas 1 y 2)\n" +
+                    "⚠️ Mantén los TABs como separadores entre columnas",
+                    exportedCount, changesFile.getPath());
+            
+            JOptionPane.showMessageDialog(window, message,
                     "Exportación Exitosa", 
                     JOptionPane.INFORMATION_MESSAGE);
             
@@ -938,392 +784,8 @@ public class DialogueEditor {
         }
     }
 
-    /**
-     * Analyze NPCs automatically by finding patterns in dialogue codes and text.
-     */
-    private void analyzeNPCs() {
-        StringBuilder analysis = new StringBuilder();
-        analysis.append("=== ANÁLISIS AUTOMÁTICO DE NPCs ===\n\n");
-        
-        // Group by NPC names found in subtitles
-        java.util.Map<String, java.util.List<RtxEntry>> npcGroups = new java.util.HashMap<>();
-        java.util.Map<String, java.util.List<RtxEntry>> prefixGroups = new java.util.HashMap<>();
-        
-        for (RtxEntry entry : rtxDatabase.stream().toList()) {
-            String subtitle = entry.getSubtitle().toLowerCase();
-            String label = entry.getLabel().toLowerCase();
-            
-            // Group by 3-character prefixes
-            String prefix = label.length() >= 3 ? label.substring(0, 3) : label;
-            prefixGroups.computeIfAbsent(prefix, k -> new java.util.ArrayList<>()).add(entry);
-            
-            // Find NPC names in subtitles
-            String[] npcNames = {"brennan", "cyrus", "imperial", "guard", "soldier", "merchant", "captain", "commander", "sir", "citizen"};
-            for (String npcName : npcNames) {
-                if (subtitle.contains(npcName)) {
-                    npcGroups.computeIfAbsent(npcName, k -> new java.util.ArrayList<>()).add(entry);
-                }
-            }
-        }
-        
-        // Show NPCs found by name
-        analysis.append("👥 NPCs DETECTADOS POR NOMBRE:\n");
-        npcGroups.entrySet().stream()
-                .sorted(java.util.Map.Entry.<String, java.util.List<RtxEntry>>comparingByValue((a, b) -> Integer.compare(b.size(), a.size())))
-                .forEach(entry -> {
-                    String npcName = entry.getKey();
-                    java.util.List<RtxEntry> entries = entry.getValue();
-                    analysis.append(String.format("• %s: %d diálogos\n", npcName.toUpperCase(), entries.size()));
-                    
-                    // Show unique codes for this NPC
-                    java.util.Set<String> codes = new java.util.HashSet<>();
-                    for (RtxEntry rtxEntry : entries) {
-                        codes.add(rtxEntry.getLabel().toUpperCase());
-                    }
-                    analysis.append(String.format("  Códigos: %s\n", String.join(", ", codes)));
-                    
-                    // Show examples
-                    for (int i = 0; i < Math.min(2, entries.size()); i++) {
-                        RtxEntry rtxEntry = entries.get(i);
-                        String subtitle = rtxEntry.getSubtitle();
-                        if (subtitle.length() > 50) subtitle = subtitle.substring(0, 47) + "...";
-                        analysis.append(String.format("  - %s: %s\n", rtxEntry.getLabel(), subtitle));
-                    }
-                    analysis.append("\n");
-                });
-        
-        // Show prefix analysis
-        analysis.append("📋 PREFIJOS DE CÓDIGOS (más comunes):\n");
-        prefixGroups.entrySet().stream()
-                .sorted(java.util.Map.Entry.<String, java.util.List<RtxEntry>>comparingByValue((a, b) -> Integer.compare(b.size(), a.size())))
-                .limit(15)
-                .forEach(entry -> {
-                    String prefix = entry.getKey();
-                    java.util.List<RtxEntry> entries = entry.getValue();
-                    analysis.append(String.format("• %s: %d diálogos\n", prefix.toUpperCase(), entries.size()));
-                    
-                    // Try to identify NPC for this prefix
-                    String identifiedNPC = identifyNPCForPrefix(entries);
-                    if (!identifiedNPC.equals("unknown")) {
-                        analysis.append(String.format("  → Probablemente: %s\n", identifiedNPC.toUpperCase()));
-                    }
-                    
-                    // Analyze conversation patterns
-                    if (prefix.length() >= 2) {
-                        analyzeConversationPattern(prefix, entries, analysis);
-                    }
-                });
-        
-        analysis.append("\n💡 CÓMO USAR EL FILTRO:\n");
-        analysis.append("• Escribe el nombre del NPC (ej: 'brennan', 'cyrus')\n");
-        analysis.append("• Escribe el prefijo del código (ej: 'pbl', 'bdt')\n");
-        analysis.append("• Escribe cualquier palabra del diálogo\n");
-        analysis.append("• El filtro busca automáticamente en el contenido del texto\n");
-        
-        // Show in dialog
-        JTextArea textArea = new JTextArea(analysis.toString());
-        textArea.setEditable(false);
-        textArea.setFont(new java.awt.Font("Courier New", java.awt.Font.PLAIN, 11));
-        
-        JScrollPane scrollPane = new JScrollPane(textArea);
-        scrollPane.setPreferredSize(new Dimension(700, 500));
-        
-        JOptionPane.showMessageDialog(window, scrollPane, "Análisis de NPCs", JOptionPane.INFORMATION_MESSAGE);
-    }
 
-    /**
-     * Identify NPC by analyzing first character patterns and subtitle content.
-     */
-    private String identifyNPCByFirstChar(char firstChar, java.util.List<RtxEntry> entries) {
-        // Count mentions of NPC names in subtitles
-        java.util.Map<String, Integer> nameCounts = new java.util.HashMap<>();
-        
-        for (RtxEntry entry : entries) {
-            String subtitle = entry.getSubtitle().toLowerCase();
-            String[] npcNames = {"brennan", "cyrus", "imperial", "guard", "soldier", "merchant", "captain"};
-            for (String npcName : npcNames) {
-                if (subtitle.contains(npcName)) {
-                    nameCounts.put(npcName, nameCounts.getOrDefault(npcName, 0) + 1);
-                }
-            }
-        }
-        
-        // Find most mentioned NPC name
-        return nameCounts.entrySet().stream()
-                .max(java.util.Map.Entry.comparingByValue())
-                .map(java.util.Map.Entry::getKey)
-                .orElse("unknown");
-    }
 
-    /**
-     * Identify NPC for a prefix by analyzing the content of dialogues.
-     */
-    private String identifyNPCForPrefix(java.util.List<RtxEntry> entries) {
-        // Count mentions of NPC names in subtitles
-        java.util.Map<String, Integer> nameCounts = new java.util.HashMap<>();
-        
-        for (RtxEntry entry : entries) {
-            String subtitle = entry.getSubtitle().toLowerCase();
-            String[] npcNames = {"brennan", "cyrus", "imperial", "guard", "soldier", "merchant", "captain", "commander", "sir", "citizen", "prnell", "favis", "gorrick", "torch", "compass", "feather", "iszara", "league", "maiko", "pirates"};
-            for (String npcName : npcNames) {
-                if (subtitle.contains(npcName)) {
-                    nameCounts.put(npcName, nameCounts.getOrDefault(npcName, 0) + 1);
-                }
-            }
-        }
-        
-        // Find most mentioned NPC name
-        return nameCounts.entrySet().stream()
-                .max(java.util.Map.Entry.comparingByValue())
-                .map(java.util.Map.Entry::getKey)
-                .orElse("unknown");
-    }
 
-    /**
-     * Analyze conversation patterns for a specific prefix.
-     */
-    private void analyzeConversationPattern(String prefix, java.util.List<RtxEntry> entries, StringBuilder analysis) {
-        // Analyze the pattern of suffixes
-        java.util.Map<Character, Integer> suffixCounts = new java.util.HashMap<>();
-        for (RtxEntry entry : entries) {
-            String label = entry.getLabel().toLowerCase();
-            if (label.length() > prefix.length()) {
-                char suffix = label.charAt(prefix.length());
-                suffixCounts.put(suffix, suffixCounts.getOrDefault(suffix, 0) + 1);
-            }
-        }
-        
-        // Detect conversation patterns
-        if (suffixCounts.size() > 1) {
-            analysis.append("  Patrón de conversación: ");
-            suffixCounts.entrySet().stream()
-                    .sorted(java.util.Map.Entry.<Character, Integer>comparingByValue().reversed())
-                    .forEach(suffixEntry -> {
-                        char suffix = suffixEntry.getKey();
-                        int count = suffixEntry.getValue();
-                        String meaning = getSuffixMeaning(suffix, entries);
-                        analysis.append(String.format("%c(%d,%s) ", suffix, count, meaning));
-                    });
-            analysis.append("\n");
-            
-            // Try to detect NPC conversation pattern
-            String pattern = detectNPCPattern(prefix, entries);
-            if (!pattern.isEmpty()) {
-                analysis.append(String.format("  → %s\n", pattern));
-            }
-        }
-    }
 
-    /**
-     * Get the meaning of a suffix based on common patterns.
-     */
-    private String getSuffixMeaning(char suffix, java.util.List<RtxEntry> entries) {
-        // Look for common patterns
-        for (RtxEntry entry : entries) {
-            String label = entry.getLabel().toLowerCase();
-            if (label.endsWith(String.valueOf(suffix))) {
-                String subtitle = entry.getSubtitle().toLowerCase();
-                
-                // Question patterns
-                if (subtitle.contains("?") || subtitle.contains("what") || subtitle.contains("who") || 
-                    subtitle.contains("where") || subtitle.contains("when") || subtitle.contains("why")) {
-                    return "pregunta";
-                }
-                
-                // Response patterns
-                if (subtitle.contains("yes") || subtitle.contains("no") || subtitle.contains("ha!") ||
-                    subtitle.contains("damn") || subtitle.contains("sure")) {
-                    return "respuesta";
-                }
-                
-                // Continuation patterns
-                if (subtitle.contains("just") || subtitle.contains("yesterday") || subtitle.contains("always")) {
-                    return "continuación";
-                }
-            }
-        }
-        
-        return "otro";
-    }
-
-    /**
-     * Detect NPC conversation pattern like "P=Prnell, F=Favis" or advanced patterns.
-     */
-    private String detectNPCPattern(String prefix, java.util.List<RtxEntry> entries) {
-        if (prefix.length() >= 2) {
-            char first = prefix.charAt(0);
-            char second = prefix.charAt(1);
-            
-            // Check if this looks like a conversation pattern
-            String combinedContent = entries.stream()
-                    .map(RtxEntry::getSubtitle)
-                    .map(String::toLowerCase)
-                    .reduce("", (a, b) -> a + " " + b);
-            
-            // Analyze 4-character codes (like GTOC, GCOC)
-            if (prefix.length() == 4) {
-                return analyze4CharPattern(prefix, combinedContent);
-            }
-            
-            // Analyze 5-character codes (like GTOCA, GCOCA)
-            if (prefix.length() == 5) {
-                return analyze5CharPattern(prefix, combinedContent);
-            }
-            
-            // Standard 2-character pattern
-            String firstNPC = identifyNPCFromChar(first, combinedContent);
-            String secondNPC = identifyNPCFromChar(second, combinedContent);
-            
-            if (!firstNPC.isEmpty() && !secondNPC.isEmpty()) {
-                return String.format("%c=%s, %c=%s", 
-                        Character.toUpperCase(first), firstNPC.toUpperCase(),
-                        Character.toUpperCase(second), secondNPC.toUpperCase());
-            }
-        }
-        
-        return "";
-    }
-
-    /**
-     * Analyze 4-character patterns like GTOC, GCOC.
-     */
-    private String analyze4CharPattern(String code, String content) {
-        if (code.length() < 4) return "";
-        
-        char g = code.charAt(0); // Gorrick
-        char second = code.charAt(1); // Topic/Question
-        char third = code.charAt(2); // Special rule
-        char fourth = code.charAt(3); // Position
-        
-        StringBuilder pattern = new StringBuilder();
-        pattern.append(String.format("%c=Gorrick, ", g));
-        
-        // Identify topic based on second character
-        String topic = identifyTopicFromChar(second, content);
-        if (!topic.isEmpty()) {
-            pattern.append(String.format("%c=%s, ", second, topic));
-        }
-        
-        // Special rules for third character
-        if (third == '1') {
-            pattern.append("3rd=1 (special rule), ");
-        } else {
-            pattern.append(String.format("%c=?, ", third));
-        }
-        
-        // Fourth character position
-        String position = getPositionMeaning(fourth);
-        pattern.append(String.format("%c=%s", fourth, position));
-        
-        return pattern.toString();
-    }
-
-    /**
-     * Analyze 5-character patterns.
-     */
-    private String analyze5CharPattern(String code, String content) {
-        if (code.length() < 5) return "";
-        
-        char g = code.charAt(0); // Gorrick
-        char second = code.charAt(1); // Topic/Question
-        char third = code.charAt(2); // Special rule or continuation
-        char fourth = code.charAt(3); // Additional info
-        char fifth = code.charAt(4); // Position
-        
-        StringBuilder pattern = new StringBuilder();
-        pattern.append(String.format("%c=Gorrick, ", g));
-        
-        // Identify topic based on second character
-        String topic = identifyTopicFromChar(second, content);
-        if (!topic.isEmpty()) {
-            pattern.append(String.format("%c=%s, ", second, topic));
-        }
-        
-        // Special rules for 5-character codes
-        if (third == '1') {
-            pattern.append("3rd=1 (5-char rule), ");
-        } else {
-            pattern.append(String.format("%c=?, ", third));
-        }
-        
-        pattern.append(String.format("%c=?, %c=%s", fourth, fifth, getPositionMeaning(fifth)));
-        
-        return pattern.toString();
-    }
-
-    /**
-     * Identify topic from character based on your research.
-     */
-    private String identifyTopicFromChar(char c, String content) {
-        switch (c) {
-            case 't':
-                if (content.contains("torch")) return "Torch";
-                break;
-            case 'c':
-                if (content.contains("compass")) return "Compass";
-                break;
-            case 'f':
-                if (content.contains("feather")) return "Feather";
-                break;
-            case 'i':
-                if (content.contains("iszara")) return "Iszara";
-                break;
-            case 'l':
-                if (content.contains("league") || content.contains("pirates")) return "League";
-                break;
-            case 'm':
-                if (content.contains("maiko")) return "Maiko";
-                break;
-        }
-        return "";
-    }
-
-    /**
-     * Get position meaning for the last character.
-     */
-    private String getPositionMeaning(char c) {
-        switch (c) {
-            case 'a': return "inicio";
-            case 'b': return "continuación";
-            case 'c': return "respuesta";
-            case 'd': return "final";
-            default: return "otro";
-        }
-    }
-
-    /**
-     * Try to identify NPC from a character and content.
-     */
-    private String identifyNPCFromChar(char c, String content) {
-        switch (c) {
-            case 'p':
-                if (content.contains("prnell")) return "prnell";
-                break;
-            case 'f':
-                if (content.contains("favis")) return "favis";
-                break;
-            case 'b':
-                if (content.contains("brennan")) return "brennan";
-                break;
-            case 'c':
-                if (content.contains("cyrus")) return "cyrus";
-                break;
-            case 'g':
-                if (content.contains("gorrick")) return "gorrick";
-                break;
-            case 't':
-                if (content.contains("torch")) return "torch";
-                break;
-            case 'm':
-                if (content.contains("maiko")) return "maiko";
-                break;
-            case 'i':
-                if (content.contains("iszara")) return "iszara";
-                break;
-            case 'l':
-                if (content.contains("league") || content.contains("pirates")) return "league";
-                break;
-        }
-        return "";
-    }
 }
