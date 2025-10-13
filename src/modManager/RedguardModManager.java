@@ -29,7 +29,7 @@ public class RedguardModManager {
 
     // Folders and files created by the program
     private static final String MODS_FOLDER = "Mods";
-    private static final String RTX_AUDIO_FOLDER = "RTX Audio";
+    public static final String RTX_AUDIO_FOLDER = "RTX Audio";
     private static final String BACKUP_FOLDER = "backup";
     private static final String SETTINGS_FILE = "Settings.txt";
     private static final String MOD_LIST_FILE = "Mod List.txt";
@@ -572,10 +572,15 @@ public class RedguardModManager {
 
                     // Get RTX audio changes
                     File audioFolder = getModPath(mod).resolve(RTX_AUDIO_FOLDER).toFile();
-                    try {
-                        rtxDatabase.loadAudioFolder(audioFolder);
-                    } catch (UnsupportedAudioFileException | IOException e) {
-                        ModManagerUtils.showError(window, "Failed to load selected mod's audio folder.");
+                    if (audioFolder.exists() && audioFolder.listFiles() != null && audioFolder.listFiles().length > 0) {
+                        if (modifiedDatabase == null) {
+                            modifiedDatabase = new RtxDatabase(rtxDatabase);
+                        }
+                        try {
+                            modifiedDatabase.loadAudioFolder(audioFolder);
+                        } catch (UnsupportedAudioFileException | IOException e) {
+                            ModManagerUtils.showError(window, "Failed to load selected mod's audio folder.");
+                        }
                     }
 
                     // Get INI changes

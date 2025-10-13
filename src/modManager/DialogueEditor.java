@@ -31,10 +31,8 @@ public class DialogueEditor {
     private JPanel selectedLabelPanel;
     private JButton playStopButton;
     private JTextField searchBar;
-    private JTextField filterBar;
     private JTextField experimentalFilterBar;
     private int lastFoundIndex;
-    private String currentFilter;
     private String currentExperimentalFilter;
 
     // RTX Database
@@ -47,7 +45,6 @@ public class DialogueEditor {
         selectedRtxEntry = null;
         selectedLabelPanel = null;
         currentAudioClip = null;
-        currentFilter = "";
         currentExperimentalFilter = "";
         createAndShowGUI();
     }
@@ -253,32 +250,10 @@ public class DialogueEditor {
         playStopButton = ModManagerUtils.createButton(bottomPanel, "▶", _ -> playOrStopSelectedAudio());
         bottomPanel.add(Box.createHorizontalStrut(25));
 
-        // Filter bar and button for filtering by NPC name
-        bottomPanel.add(new JLabel("Filtrar NPC (ej: prnell, favis, pf, pfv):"));
-        filterBar = new JTextField(8);
-        filterBar.addActionListener(_ -> applyFilter());
-        bottomPanel.add(filterBar);
-        JButton filterButton = new JButton("✓");
-        filterButton.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                applyFilter();
-            }
-        });
-        bottomPanel.add(filterButton);
-        JButton clearFilterButton = new JButton("✕");
-        clearFilterButton.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                clearFilter();
-            }
-        });
-        bottomPanel.add(clearFilterButton);
-        bottomPanel.add(Box.createHorizontalStrut(15));
 
         // Experimental filter bar for first letter filtering
         bottomPanel.add(new JLabel("Filtro Experimental (1ra letra):"));
-        JTextField experimentalFilterBar = new JTextField(3);
+        experimentalFilterBar = new JTextField(3);
         experimentalFilterBar.addActionListener(_ -> applyExperimentalFilter(experimentalFilterBar.getText()));
         bottomPanel.add(experimentalFilterBar);
         JButton experimentalFilterButton = new JButton("🔬");
@@ -298,8 +273,41 @@ public class DialogueEditor {
         });
         bottomPanel.add(clearExperimentalButton);
         
+        // Button to export filtered dialogues to RTX Changes file
+        JButton exportFilteredButton = new JButton("📄 Exportar");
+        exportFilteredButton.setToolTipText("Exporta los diálogos filtrados a un archivo RTX Changes");
+        exportFilteredButton.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                exportFilteredDialogues();
+            }
+        });
+        bottomPanel.add(exportFilteredButton);
+        
+        // Button to validate audio format
+        JButton validateAudioButton = new JButton("🔍 Validar Audio");
+        validateAudioButton.setToolTipText("Valida el formato de los archivos de audio en RTX_Audio");
+        validateAudioButton.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                validateAudioFiles();
+            }
+        });
+        bottomPanel.add(validateAudioButton);
+        
+        // Button to auto-convert audio files
+        JButton convertAudioButton = new JButton("🔧 Convertir Audio");
+        convertAudioButton.setToolTipText("Convierte automáticamente los archivos de audio al formato correcto");
+        convertAudioButton.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                convertAudioFiles();
+            }
+        });
+        bottomPanel.add(convertAudioButton);
+        
         // Info label for experimental filter
-        JLabel infoLabel = new JLabel("(Auto-ordena por tema)");
+        JLabel infoLabel = new JLabel("(Auto-ordena)");
         infoLabel.setForeground(Color.GRAY);
         bottomPanel.add(infoLabel);
         bottomPanel.add(Box.createHorizontalStrut(15));
@@ -322,8 +330,6 @@ public class DialogueEditor {
         // Buttons
         ModManagerUtils.createButton(bottomPanel, "Add Entry", _ -> addRtxEntry());
         ModManagerUtils.createButton(bottomPanel, "Delete Entry", _ -> deleteSelectedRtxEntry());
-        bottomPanel.add(Box.createHorizontalStrut(15));
-        ModManagerUtils.createButton(bottomPanel, "Analizar NPCs", _ -> analyzeNPCs());
         bottomPanel.add(Box.createHorizontalStrut(15));
         ModManagerUtils.createButton(bottomPanel, "Save to Mod", _ -> saveToMod());
     }
@@ -384,155 +390,19 @@ public class DialogueEditor {
         }
     }
 
-    /**
-     * Apply the filter by NPC name/label and refresh the dialogue list.
-     */
-    private void applyFilter() {
-        currentFilter = filterBar.getText().trim();
-        refreshDialogueList();
-    }
 
     /**
      * Check if an RtxEntry matches the current filter criteria.
-     * Supports both NPC name in subtitle text and audio code prefixes.
+     * Only supports experimental filter (first letter + final letters a-z).
      */
     private boolean matchesFilter(RtxEntry entry) {
-        // If no filters are active, show all entries
-        if (currentFilter.isEmpty() && currentExperimentalFilter.isEmpty()) {
+        // If no experimental filter is active, show all entries
+        if (currentExperimentalFilter.isEmpty()) {
             return true;
         }
         
-        String label = entry.getLabel().toLowerCase();
-        String subtitle = entry.getSubtitle().toLowerCase();
-        
-        // Check experimental filter first (first letter + final letters a-z)
-        if (!currentExperimentalFilter.isEmpty()) {
-            return matchesExperimentalFilter(entry);
-        }
-        
-        // Check regular filter
-        if (!currentFilter.isEmpty()) {
-            String filter = currentFilter.toLowerCase();
-            
-            // 1. Check if filter matches the audio code directly
-            if (label.contains(filter)) {
-                return true;
-            }
-            
-            // 2. Check if filter matches the audio code prefix (2-3 characters)
-            if (filter.length() >= 2 && label.startsWith(filter)) {
-                return true;
-            }
-            
-            // 3. Check if NPC name appears in the subtitle text
-            if (subtitle.contains(filter)) {
-                return true;
-            }
-            
-            // 4. Check if this code belongs to a known NPC based on content analysis
-            return isCodeForNPC(entry, filter);
-        }
-        
-        return true;
-    }
-
-    /**
-     * Check if a code belongs to a specific NPC based on content analysis.
-     */
-    private boolean isCodeForNPC(RtxEntry entry, String npcFilter) {
-        String subtitle = entry.getSubtitle().toLowerCase();
-        String label = entry.getLabel().toLowerCase();
-        
-        // Direct name matching
-        if (subtitle.contains(npcFilter)) {
-            return true;
-        }
-        
-        // Known NPC patterns from subtitle analysis
-        switch (npcFilter.toLowerCase()) {
-            case "brennan":
-                return subtitle.contains("brennan") || subtitle.contains("captain") ||
-                       subtitle.contains("commander") || subtitle.contains("sir");
-                       
-            case "cyrus":
-                return subtitle.contains("cyrus") || subtitle.contains("imperial") ||
-                       subtitle.contains("emperor") || subtitle.contains("legion");
-                       
-            case "prnell":
-                return subtitle.contains("prnell") || label.startsWith("p") ||
-                       (label.startsWith("pf") && subtitle.contains("friend"));
-                       
-            case "favis":
-                return subtitle.contains("favis") || subtitle.contains("bell") ||
-                       subtitle.contains("ring") || subtitle.contains("nuisance");
-                       
-            case "gorrick":
-                return subtitle.contains("gorrick") || label.startsWith("g") ||
-                       (label.startsWith("gt") && subtitle.contains("torch"));
-                       
-            case "torch":
-                return subtitle.contains("torch") || subtitle.contains("fire") ||
-                       subtitle.contains("flame") || subtitle.contains("light");
-                       
-            case "compass":
-                return subtitle.contains("compass") || subtitle.contains("direction") ||
-                       subtitle.contains("north") || subtitle.contains("south");
-                       
-            case "feather":
-                return subtitle.contains("feather") || subtitle.contains("bird") ||
-                       subtitle.contains("fly") || subtitle.contains("wind");
-                       
-            case "iszara":
-                return subtitle.contains("iszara") || subtitle.contains("league") ||
-                       subtitle.contains("pirates") || subtitle.contains("sea");
-                       
-            case "league":
-                return subtitle.contains("league") || subtitle.contains("pirates") ||
-                       subtitle.contains("ship") || subtitle.contains("sail");
-                       
-            case "maiko":
-                return subtitle.contains("maiko") || subtitle.contains("samurai") ||
-                       subtitle.contains("sword") || subtitle.contains("honor");
-                       
-            case "guard":
-            case "guards":
-                return subtitle.contains("guard") || subtitle.contains("soldier") ||
-                       subtitle.contains("patrol") || subtitle.contains("watch");
-                       
-            case "merchant":
-                return subtitle.contains("merchant") || subtitle.contains("trader") ||
-                       subtitle.contains("buy") || subtitle.contains("sell") ||
-                       subtitle.contains("gold") || subtitle.contains("coin");
-                       
-            case "citizen":
-                return subtitle.contains("citizen") || subtitle.contains("town") ||
-                       subtitle.contains("village") || subtitle.contains("local");
-                       
-            case "pf":
-                // PF pattern: Prnell talking about Favis
-                return label.startsWith("pf") || 
-                       (subtitle.contains("prnell") && subtitle.contains("favis"));
-                       
-            case "pfv":
-                // PFV pattern: Specific conversation about Favis
-                return label.startsWith("pfv") ||
-                       (subtitle.contains("friend") && subtitle.contains("nuisance"));
-                       
-            default:
-                // For any other filter, try to find it in the subtitle
-                return subtitle.contains(npcFilter);
-        }
-    }
-
-    /**
-     * Clear the filter and show all dialogues.
-     */
-    private void clearFilter() {
-        currentFilter = "";
-        filterBar.setText("");
-        currentExperimentalFilter = "";
-        experimentalFilterBar.setText("");
-        refreshDialogueList();
+        // Check experimental filter (first letter + final letters a-z)
+        return matchesExperimentalFilter(entry);
     }
 
     /**
@@ -544,9 +414,7 @@ public class DialogueEditor {
             return; // Only accept single character
         }
         
-        currentFilter = ""; // Clear regular filter
         currentExperimentalFilter = firstLetter.toLowerCase();
-        filterBar.setText(""); // Clear regular filter bar
         refreshDialogueList();
     }
 
@@ -557,6 +425,462 @@ public class DialogueEditor {
         currentExperimentalFilter = "";
         experimentalFilterBar.setText("");
         refreshDialogueList();
+    }
+
+    /**
+     * Export all filtered dialogues to an RTX Changes file for translation.
+     */
+    private void exportFilteredDialogues() {
+        // Check if there's an active filter
+        if (currentExperimentalFilter.isEmpty()) {
+            ModManagerUtils.showWarning(window, "Por favor, aplica un filtro experimental primero (ej: K, P, B).");
+            return;
+        }
+        
+        // Ask user to select a mod
+        Mod mod = RedguardModManager.showModSelectionDialog(window, 
+                "Elige un mod para exportar los diálogos filtrados.",
+                "Exportar Diálogos Filtrados");
+        if (mod == null) return;
+        
+        // Create the RTX Changes file path
+        File changesFile = RedguardModManager.getModPath(mod).resolve(RedguardModManager.RTX_CHANGES).toFile();
+        
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(changesFile))) {
+            int exportedCount = 0;
+            
+            // Iterate through all entries in the database
+            for (int i = 0; i < rtxDatabase.size(); i++) {
+                RtxEntry rtxEntry = rtxDatabase.get(i);
+                
+                // Check if this entry matches the current filter
+                if (matchesFilter(rtxEntry)) {
+                    // Write the entry in RTX Changes format: index\tlabel\tsubtitle
+                    writer.write(i + "\t" + rtxEntry.getLabel() + "\t" + rtxEntry.getSubtitle());
+                    writer.newLine();
+                    exportedCount++;
+                }
+            }
+            
+            // Show success message with instructions
+            String message = String.format(
+                    "✅ Se exportaron %d diálogos filtrados a:\n%s\n\n" +
+                    "📝 PASOS PARA TRADUCIR:\n" +
+                    "1. Abre el archivo con un editor de texto (Notepad++, VS Code, etc.)\n" +
+                    "2. Traduce SOLO los textos después del segundo TAB\n" +
+                    "   Ejemplo: 0<TAB>kria<TAB>Aquí traduces el texto\n" +
+                    "3. Guarda el archivo (Ctrl+S)\n" +
+                    "4. En el Mod Manager principal, presiona 'Apply Changes'\n" +
+                    "5. ¡Los diálogos traducidos aparecerán en el juego!\n\n" +
+                    "🎙️ PARA REEMPLAZAR AUDIO (opcional):\n" +
+                    "1. En Audacity/editor de audio, exporta como WAV con:\n" +
+                    "   - Mono (1 canal)\n" +
+                    "   - 11025 Hz o 22050 Hz\n" +
+                    "   - Signed 16-bit PCM\n" +
+                    "2. Nombra el archivo igual al código (ej: kria.wav)\n" +
+                    "3. Ponlo en la carpeta RTX_Audio del mod\n" +
+                    "4. Presiona 'Apply Changes' en el Mod Manager\n\n" +
+                    "⚠️ NO modifiques el índice ni el código (columnas 1 y 2)\n" +
+                    "⚠️ Mantén los TABs como separadores entre columnas",
+                    exportedCount, changesFile.getPath());
+            
+            JOptionPane.showMessageDialog(window, message,
+                    "Exportación Exitosa", 
+                    JOptionPane.INFORMATION_MESSAGE);
+            
+            logger.info("Exported " + exportedCount + " filtered dialogues to: " + changesFile.getPath());
+            
+        } catch (IOException e) {
+            ModManagerUtils.showError(window, "Error al exportar diálogos: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Validate audio files in the RTX_Audio folder to ensure they have the correct format.
+     */
+    private void validateAudioFiles() {
+        // Ask user to select a mod
+        Mod mod = RedguardModManager.showModSelectionDialog(window, 
+                "Elige un mod para validar sus archivos de audio.",
+                "Validar Audio");
+        if (mod == null) return;
+        
+        // Get the RTX_Audio folder path
+        File audioFolder = RedguardModManager.getModPath(mod).resolve(RedguardModManager.RTX_AUDIO_FOLDER).toFile();
+        
+        if (!audioFolder.exists() || !audioFolder.isDirectory()) {
+            ModManagerUtils.showWarning(window, "La carpeta RTX_Audio no existe en este mod.");
+            return;
+        }
+        
+        File[] audioFiles = audioFolder.listFiles((dir, name) -> name.toLowerCase().endsWith(".wav"));
+        
+        if (audioFiles == null || audioFiles.length == 0) {
+            ModManagerUtils.showWarning(window, "No se encontraron archivos .wav en la carpeta RTX_Audio.");
+            return;
+        }
+        
+        StringBuilder report = new StringBuilder();
+        report.append("=== VALIDACIÓN DE ARCHIVOS DE AUDIO ===\n\n");
+        
+        int validCount = 0;
+        int invalidCount = 0;
+        
+        for (File audioFile : audioFiles) {
+            try {
+                AudioInputStream audioInputStream = AudioSystem.getAudioInputStream(audioFile);
+                AudioFormat format = audioInputStream.getFormat();
+                
+                String filename = audioFile.getName();
+                float sampleRate = format.getSampleRate();
+                int channels = format.getChannels();
+                int sampleSizeInBits = format.getSampleSizeInBits();
+                
+                boolean isValidSampleRate = (sampleRate == 11025.0f || sampleRate == 22050.0f);
+                boolean isValidChannels = (channels == 1);
+                boolean isValidBitDepth = (sampleSizeInBits == 16);
+                
+                if (isValidSampleRate && isValidChannels && isValidBitDepth) {
+                    report.append(String.format("✅ %s\n", filename));
+                    report.append(String.format("   %d Hz, Mono, 16-bit\n\n", (int)sampleRate));
+                    validCount++;
+                } else {
+                    report.append(String.format("❌ %s\n", filename));
+                    report.append(String.format("   Actual: %.0f Hz, %s, %d-bit\n", 
+                            sampleRate, 
+                            channels == 1 ? "Mono" : "Stereo",
+                            sampleSizeInBits));
+                    report.append("   Esperado: 11025 o 22050 Hz, Mono, 16-bit\n");
+                    
+                    if (!isValidSampleRate) {
+                        report.append("   ⚠️ Sample rate incorrecto\n");
+                    }
+                    if (!isValidChannels) {
+                        report.append("   ⚠️ Debe ser Mono (1 canal)\n");
+                    }
+                    if (!isValidBitDepth) {
+                        report.append("   ⚠️ Debe ser 16-bit PCM\n");
+                    }
+                    report.append("\n");
+                    invalidCount++;
+                }
+                
+                audioInputStream.close();
+            } catch (Exception e) {
+                report.append(String.format("❌ %s\n", audioFile.getName()));
+                report.append(String.format("   Error: %s\n\n", e.getMessage()));
+                invalidCount++;
+            }
+        }
+        
+        report.append("==================\n");
+        report.append(String.format("Total: %d archivos\n", audioFiles.length));
+        report.append(String.format("✅ Válidos: %d\n", validCount));
+        report.append(String.format("❌ Inválidos: %d\n", invalidCount));
+        
+        if (invalidCount > 0) {
+            report.append("\n💡 CÓMO CORREGIR EN AUDACITY:\n");
+            report.append("1. Abre el archivo\n");
+            report.append("2. Menú 'Tracks' → 'Mix' → 'Mix Stereo Down to Mono'\n");
+            report.append("3. Menú 'Tracks' → 'Resample' → 11025 o 22050 Hz\n");
+            report.append("4. Exporta: File → Export → Export as WAV\n");
+            report.append("5. Opciones: Signed 16-bit PCM\n");
+        }
+        
+        // Show in dialog
+        JTextArea textArea = new JTextArea(report.toString());
+        textArea.setEditable(false);
+        textArea.setFont(new java.awt.Font("Courier New", java.awt.Font.PLAIN, 11));
+        
+        JScrollPane scrollPane = new JScrollPane(textArea);
+        scrollPane.setPreferredSize(new Dimension(600, 400));
+        
+        JOptionPane.showMessageDialog(window, scrollPane, 
+                "Validación de Audio", 
+                invalidCount > 0 ? JOptionPane.WARNING_MESSAGE : JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /**
+     * Auto-convert audio files to the correct format (Mono, 11025/22050 Hz, 16-bit PCM).
+     */
+    private void convertAudioFiles() {
+        // Ask user to select a mod
+        Mod mod = RedguardModManager.showModSelectionDialog(window, 
+                "Elige un mod para convertir sus archivos de audio.",
+                "Convertir Audio");
+        if (mod == null) return;
+        
+        // Get the RTX_Audio folder path
+        File audioFolder = RedguardModManager.getModPath(mod).resolve(RedguardModManager.RTX_AUDIO_FOLDER).toFile();
+        
+        if (!audioFolder.exists() || !audioFolder.isDirectory()) {
+            ModManagerUtils.showWarning(window, "La carpeta RTX_Audio no existe en este mod.");
+            return;
+        }
+        
+        File[] audioFiles = audioFolder.listFiles((dir, name) -> name.toLowerCase().endsWith(".wav"));
+        
+        if (audioFiles == null || audioFiles.length == 0) {
+            ModManagerUtils.showWarning(window, "No se encontraron archivos .wav en la carpeta RTX_Audio.");
+            return;
+        }
+        
+        // Confirm conversion
+        int result = JOptionPane.showConfirmDialog(window,
+                String.format("Se convertirán %d archivos de audio al formato correcto:\n" +
+                        "- Mono (1 canal)\n" +
+                        "- 22050 Hz (o mantener 11025 Hz si ya está)\n" +
+                        "- Signed 16-bit PCM\n\n" +
+                        "Los archivos originales se respaldarán como _original.wav\n\n" +
+                        "¿Continuar?", audioFiles.length),
+                "Confirmar Conversión",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        
+        if (result != JOptionPane.YES_OPTION) {
+            return;
+        }
+        
+        StringBuilder report = new StringBuilder();
+        report.append("=== CONVERSIÓN DE ARCHIVOS DE AUDIO ===\n\n");
+        
+        int convertedCount = 0;
+        int skippedCount = 0;
+        int errorCount = 0;
+        
+        for (File audioFile : audioFiles) {
+            String filename = audioFile.getName();
+            
+            try {
+                AudioInputStream originalStream = AudioSystem.getAudioInputStream(audioFile);
+                AudioFormat originalFormat = originalStream.getFormat();
+                
+                float originalSampleRate = originalFormat.getSampleRate();
+                int originalChannels = originalFormat.getChannels();
+                int originalBitDepth = originalFormat.getSampleSizeInBits();
+                
+                // Check if already in correct format
+                boolean needsConversion = false;
+                float targetSampleRate = originalSampleRate;
+                
+                // Determine target sample rate
+                if (originalSampleRate != 11025.0f && originalSampleRate != 22050.0f) {
+                    needsConversion = true;
+                    // Choose 22050 Hz for better quality, unless already 11025
+                    targetSampleRate = (originalSampleRate <= 11025.0f) ? 11025.0f : 22050.0f;
+                }
+                
+                if (originalChannels != 1) {
+                    needsConversion = true;
+                }
+                
+                if (originalBitDepth != 16) {
+                    needsConversion = true;
+                }
+                
+                if (!needsConversion) {
+                    report.append(String.format("⏭️ %s - Ya está en formato correcto\n", filename));
+                    skippedCount++;
+                    originalStream.close();
+                    continue;
+                }
+                
+                // Backup original file
+                File backupFile = new File(audioFile.getParent(), 
+                        filename.substring(0, filename.lastIndexOf(".")) + "_original.wav");
+                if (!backupFile.exists()) {
+                    java.nio.file.Files.copy(audioFile.toPath(), backupFile.toPath());
+                }
+                
+                // Create target format (Signed 16-bit PCM, Mono, target sample rate)
+                AudioFormat targetFormat = new AudioFormat(
+                        AudioFormat.Encoding.PCM_SIGNED,
+                        targetSampleRate,
+                        16,
+                        1,
+                        2, // frameSize for 16-bit mono
+                        targetSampleRate,
+                        false // little endian
+                );
+                
+                // Convert the audio
+                AudioInputStream convertedStream = originalStream;
+                
+                // Step 1: Convert to mono if needed
+                if (originalChannels > 1) {
+                    AudioFormat monoFormat = new AudioFormat(
+                            originalFormat.getEncoding(),
+                            originalFormat.getSampleRate(),
+                            originalFormat.getSampleSizeInBits(),
+                            1, // mono
+                            originalFormat.getFrameSize() / originalChannels,
+                            originalFormat.getFrameRate(),
+                            originalFormat.isBigEndian()
+                    );
+                    
+                    // Mix stereo to mono by averaging channels
+                    byte[] buffer = new byte[(int)(originalStream.getFrameLength() * originalFormat.getFrameSize())];
+                    originalStream.read(buffer);
+                    originalStream.close();
+                    
+                    int bytesPerSample = originalFormat.getSampleSizeInBits() / 8;
+                    int monoBufferSize = buffer.length / originalChannels;
+                    byte[] monoBuffer = new byte[monoBufferSize];
+                    
+                    for (int i = 0; i < buffer.length; i += originalFormat.getFrameSize()) {
+                        // Average all channels for each sample
+                        int sum = 0;
+                        for (int ch = 0; ch < originalChannels; ch++) {
+                            int sampleIndex = i + (ch * bytesPerSample);
+                            if (bytesPerSample == 2) {
+                                // 16-bit sample
+                                int sample = (buffer[sampleIndex] & 0xFF) | (buffer[sampleIndex + 1] << 8);
+                                sum += sample;
+                            }
+                        }
+                        int avg = sum / originalChannels;
+                        int outIndex = (i / originalChannels);
+                        monoBuffer[outIndex] = (byte)(avg & 0xFF);
+                        monoBuffer[outIndex + 1] = (byte)((avg >> 8) & 0xFF);
+                    }
+                    
+                    convertedStream = new AudioInputStream(
+                            new ByteArrayInputStream(monoBuffer),
+                            monoFormat,
+                            monoBuffer.length / monoFormat.getFrameSize()
+                    );
+                } else {
+                    // Reset stream for next conversion
+                    originalStream.close();
+                    convertedStream = AudioSystem.getAudioInputStream(audioFile);
+                }
+                
+                // Step 2: Resample to target sample rate if needed
+                AudioInputStream finalStream = convertedStream;
+                AudioFormat currentFormat = convertedStream.getFormat();
+                
+                if (currentFormat.getSampleRate() != targetSampleRate) {
+                    // Need to resample - read all audio data
+                    byte[] audioData = new byte[(int)(convertedStream.getFrameLength() * currentFormat.getFrameSize())];
+                    convertedStream.read(audioData);
+                    convertedStream.close();
+                    
+                    // Perform resampling
+                    byte[] resampledData = resampleAudio(audioData, currentFormat.getSampleRate(), targetSampleRate);
+                    
+                    // Create new stream with resampled data
+                    AudioFormat resampledFormat = new AudioFormat(
+                            AudioFormat.Encoding.PCM_SIGNED,
+                            targetSampleRate,
+                            16,
+                            1,
+                            2,
+                            targetSampleRate,
+                            false
+                    );
+                    
+                    finalStream = new AudioInputStream(
+                            new ByteArrayInputStream(resampledData),
+                            resampledFormat,
+                            resampledData.length / resampledFormat.getFrameSize()
+                    );
+                } else if (currentFormat.getSampleSizeInBits() != 16 || currentFormat.getChannels() != 1) {
+                    // Convert format without resampling
+                    if (AudioSystem.isConversionSupported(targetFormat, currentFormat)) {
+                        finalStream = AudioSystem.getAudioInputStream(targetFormat, convertedStream);
+                    }
+                }
+                
+                // Write to file
+                AudioSystem.write(finalStream, AudioFileFormat.Type.WAVE, audioFile);
+                
+                report.append(String.format("✅ %s\n", filename));
+                report.append(String.format("   %.0f Hz, %s, %d-bit → %.0f Hz, Mono, 16-bit\n",
+                        originalSampleRate,
+                        originalChannels == 1 ? "Mono" : "Stereo",
+                        originalBitDepth,
+                        targetSampleRate));
+                
+                // Calculate and show duration (preserved after resampling)
+                double duration = finalStream.getFrameLength() / targetSampleRate;
+                report.append(String.format("   Duración: %.2f segundos\n\n", duration));
+                
+                convertedCount++;
+                finalStream.close();
+                
+            } catch (Exception e) {
+                report.append(String.format("❌ %s\n", filename));
+                report.append(String.format("   Error: %s\n\n", e.getMessage()));
+                errorCount++;
+                logger.warning("Error converting audio file " + filename + ": " + e.getMessage());
+            }
+        }
+        
+        report.append("==================\n");
+        report.append(String.format("Total: %d archivos\n", audioFiles.length));
+        report.append(String.format("✅ Convertidos: %d\n", convertedCount));
+        report.append(String.format("⏭️ Ya correctos: %d\n", skippedCount));
+        report.append(String.format("❌ Errores: %d\n", errorCount));
+        
+        if (convertedCount > 0) {
+            report.append("\n💾 Los archivos originales se guardaron como *_original.wav\n");
+        }
+        
+        // Show in dialog
+        JTextArea textArea = new JTextArea(report.toString());
+        textArea.setEditable(false);
+        textArea.setFont(new java.awt.Font("Courier New", java.awt.Font.PLAIN, 11));
+        
+        JScrollPane scrollPane = new JScrollPane(textArea);
+        scrollPane.setPreferredSize(new Dimension(600, 400));
+        
+        JOptionPane.showMessageDialog(window, scrollPane, 
+                "Conversión de Audio Completada", 
+                errorCount > 0 ? JOptionPane.WARNING_MESSAGE : JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /**
+     * Resample audio data from one sample rate to another using linear interpolation.
+     * This preserves the duration and pitch of the audio.
+     */
+    private byte[] resampleAudio(byte[] inputData, float fromRate, float toRate) {
+        // Calculate the resampling ratio
+        double ratio = toRate / fromRate;
+        
+        // Convert bytes to 16-bit samples
+        int numInputSamples = inputData.length / 2;
+        short[] inputSamples = new short[numInputSamples];
+        for (int i = 0; i < numInputSamples; i++) {
+            inputSamples[i] = (short)((inputData[i * 2] & 0xFF) | (inputData[i * 2 + 1] << 8));
+        }
+        
+        // Calculate output size
+        int numOutputSamples = (int)(numInputSamples * ratio);
+        short[] outputSamples = new short[numOutputSamples];
+        
+        // Perform linear interpolation resampling
+        for (int i = 0; i < numOutputSamples; i++) {
+            // Calculate the corresponding position in the input
+            double inputPos = i / ratio;
+            int inputIndex = (int)inputPos;
+            double fraction = inputPos - inputIndex;
+            
+            // Get the two surrounding samples
+            short sample1 = inputSamples[inputIndex];
+            short sample2 = (inputIndex + 1 < numInputSamples) ? inputSamples[inputIndex + 1] : sample1;
+            
+            // Linear interpolation
+            outputSamples[i] = (short)(sample1 + fraction * (sample2 - sample1));
+        }
+        
+        // Convert back to bytes
+        byte[] outputData = new byte[numOutputSamples * 2];
+        for (int i = 0; i < numOutputSamples; i++) {
+            outputData[i * 2] = (byte)(outputSamples[i] & 0xFF);
+            outputData[i * 2 + 1] = (byte)((outputSamples[i] >> 8) & 0xFF);
+        }
+        
+        return outputData;
     }
 
     /**
@@ -878,392 +1202,8 @@ public class DialogueEditor {
         }
     }
 
-    /**
-     * Analyze NPCs automatically by finding patterns in dialogue codes and text.
-     */
-    private void analyzeNPCs() {
-        StringBuilder analysis = new StringBuilder();
-        analysis.append("=== ANÁLISIS AUTOMÁTICO DE NPCs ===\n\n");
-        
-        // Group by NPC names found in subtitles
-        java.util.Map<String, java.util.List<RtxEntry>> npcGroups = new java.util.HashMap<>();
-        java.util.Map<String, java.util.List<RtxEntry>> prefixGroups = new java.util.HashMap<>();
-        
-        for (RtxEntry entry : rtxDatabase.stream().toList()) {
-            String subtitle = entry.getSubtitle().toLowerCase();
-            String label = entry.getLabel().toLowerCase();
-            
-            // Group by 3-character prefixes
-            String prefix = label.length() >= 3 ? label.substring(0, 3) : label;
-            prefixGroups.computeIfAbsent(prefix, k -> new java.util.ArrayList<>()).add(entry);
-            
-            // Find NPC names in subtitles
-            String[] npcNames = {"brennan", "cyrus", "imperial", "guard", "soldier", "merchant", "captain", "commander", "sir", "citizen"};
-            for (String npcName : npcNames) {
-                if (subtitle.contains(npcName)) {
-                    npcGroups.computeIfAbsent(npcName, k -> new java.util.ArrayList<>()).add(entry);
-                }
-            }
-        }
-        
-        // Show NPCs found by name
-        analysis.append("👥 NPCs DETECTADOS POR NOMBRE:\n");
-        npcGroups.entrySet().stream()
-                .sorted(java.util.Map.Entry.<String, java.util.List<RtxEntry>>comparingByValue((a, b) -> Integer.compare(b.size(), a.size())))
-                .forEach(entry -> {
-                    String npcName = entry.getKey();
-                    java.util.List<RtxEntry> entries = entry.getValue();
-                    analysis.append(String.format("• %s: %d diálogos\n", npcName.toUpperCase(), entries.size()));
-                    
-                    // Show unique codes for this NPC
-                    java.util.Set<String> codes = new java.util.HashSet<>();
-                    for (RtxEntry rtxEntry : entries) {
-                        codes.add(rtxEntry.getLabel().toUpperCase());
-                    }
-                    analysis.append(String.format("  Códigos: %s\n", String.join(", ", codes)));
-                    
-                    // Show examples
-                    for (int i = 0; i < Math.min(2, entries.size()); i++) {
-                        RtxEntry rtxEntry = entries.get(i);
-                        String subtitle = rtxEntry.getSubtitle();
-                        if (subtitle.length() > 50) subtitle = subtitle.substring(0, 47) + "...";
-                        analysis.append(String.format("  - %s: %s\n", rtxEntry.getLabel(), subtitle));
-                    }
-                    analysis.append("\n");
-                });
-        
-        // Show prefix analysis
-        analysis.append("📋 PREFIJOS DE CÓDIGOS (más comunes):\n");
-        prefixGroups.entrySet().stream()
-                .sorted(java.util.Map.Entry.<String, java.util.List<RtxEntry>>comparingByValue((a, b) -> Integer.compare(b.size(), a.size())))
-                .limit(15)
-                .forEach(entry -> {
-                    String prefix = entry.getKey();
-                    java.util.List<RtxEntry> entries = entry.getValue();
-                    analysis.append(String.format("• %s: %d diálogos\n", prefix.toUpperCase(), entries.size()));
-                    
-                    // Try to identify NPC for this prefix
-                    String identifiedNPC = identifyNPCForPrefix(entries);
-                    if (!identifiedNPC.equals("unknown")) {
-                        analysis.append(String.format("  → Probablemente: %s\n", identifiedNPC.toUpperCase()));
-                    }
-                    
-                    // Analyze conversation patterns
-                    if (prefix.length() >= 2) {
-                        analyzeConversationPattern(prefix, entries, analysis);
-                    }
-                });
-        
-        analysis.append("\n💡 CÓMO USAR EL FILTRO:\n");
-        analysis.append("• Escribe el nombre del NPC (ej: 'brennan', 'cyrus')\n");
-        analysis.append("• Escribe el prefijo del código (ej: 'pbl', 'bdt')\n");
-        analysis.append("• Escribe cualquier palabra del diálogo\n");
-        analysis.append("• El filtro busca automáticamente en el contenido del texto\n");
-        
-        // Show in dialog
-        JTextArea textArea = new JTextArea(analysis.toString());
-        textArea.setEditable(false);
-        textArea.setFont(new java.awt.Font("Courier New", java.awt.Font.PLAIN, 11));
-        
-        JScrollPane scrollPane = new JScrollPane(textArea);
-        scrollPane.setPreferredSize(new Dimension(700, 500));
-        
-        JOptionPane.showMessageDialog(window, scrollPane, "Análisis de NPCs", JOptionPane.INFORMATION_MESSAGE);
-    }
 
-    /**
-     * Identify NPC by analyzing first character patterns and subtitle content.
-     */
-    private String identifyNPCByFirstChar(char firstChar, java.util.List<RtxEntry> entries) {
-        // Count mentions of NPC names in subtitles
-        java.util.Map<String, Integer> nameCounts = new java.util.HashMap<>();
-        
-        for (RtxEntry entry : entries) {
-            String subtitle = entry.getSubtitle().toLowerCase();
-            String[] npcNames = {"brennan", "cyrus", "imperial", "guard", "soldier", "merchant", "captain"};
-            for (String npcName : npcNames) {
-                if (subtitle.contains(npcName)) {
-                    nameCounts.put(npcName, nameCounts.getOrDefault(npcName, 0) + 1);
-                }
-            }
-        }
-        
-        // Find most mentioned NPC name
-        return nameCounts.entrySet().stream()
-                .max(java.util.Map.Entry.comparingByValue())
-                .map(java.util.Map.Entry::getKey)
-                .orElse("unknown");
-    }
 
-    /**
-     * Identify NPC for a prefix by analyzing the content of dialogues.
-     */
-    private String identifyNPCForPrefix(java.util.List<RtxEntry> entries) {
-        // Count mentions of NPC names in subtitles
-        java.util.Map<String, Integer> nameCounts = new java.util.HashMap<>();
-        
-        for (RtxEntry entry : entries) {
-            String subtitle = entry.getSubtitle().toLowerCase();
-            String[] npcNames = {"brennan", "cyrus", "imperial", "guard", "soldier", "merchant", "captain", "commander", "sir", "citizen", "prnell", "favis", "gorrick", "torch", "compass", "feather", "iszara", "league", "maiko", "pirates"};
-            for (String npcName : npcNames) {
-                if (subtitle.contains(npcName)) {
-                    nameCounts.put(npcName, nameCounts.getOrDefault(npcName, 0) + 1);
-                }
-            }
-        }
-        
-        // Find most mentioned NPC name
-        return nameCounts.entrySet().stream()
-                .max(java.util.Map.Entry.comparingByValue())
-                .map(java.util.Map.Entry::getKey)
-                .orElse("unknown");
-    }
 
-    /**
-     * Analyze conversation patterns for a specific prefix.
-     */
-    private void analyzeConversationPattern(String prefix, java.util.List<RtxEntry> entries, StringBuilder analysis) {
-        // Analyze the pattern of suffixes
-        java.util.Map<Character, Integer> suffixCounts = new java.util.HashMap<>();
-        for (RtxEntry entry : entries) {
-            String label = entry.getLabel().toLowerCase();
-            if (label.length() > prefix.length()) {
-                char suffix = label.charAt(prefix.length());
-                suffixCounts.put(suffix, suffixCounts.getOrDefault(suffix, 0) + 1);
-            }
-        }
-        
-        // Detect conversation patterns
-        if (suffixCounts.size() > 1) {
-            analysis.append("  Patrón de conversación: ");
-            suffixCounts.entrySet().stream()
-                    .sorted(java.util.Map.Entry.<Character, Integer>comparingByValue().reversed())
-                    .forEach(suffixEntry -> {
-                        char suffix = suffixEntry.getKey();
-                        int count = suffixEntry.getValue();
-                        String meaning = getSuffixMeaning(suffix, entries);
-                        analysis.append(String.format("%c(%d,%s) ", suffix, count, meaning));
-                    });
-            analysis.append("\n");
-            
-            // Try to detect NPC conversation pattern
-            String pattern = detectNPCPattern(prefix, entries);
-            if (!pattern.isEmpty()) {
-                analysis.append(String.format("  → %s\n", pattern));
-            }
-        }
-    }
 
-    /**
-     * Get the meaning of a suffix based on common patterns.
-     */
-    private String getSuffixMeaning(char suffix, java.util.List<RtxEntry> entries) {
-        // Look for common patterns
-        for (RtxEntry entry : entries) {
-            String label = entry.getLabel().toLowerCase();
-            if (label.endsWith(String.valueOf(suffix))) {
-                String subtitle = entry.getSubtitle().toLowerCase();
-                
-                // Question patterns
-                if (subtitle.contains("?") || subtitle.contains("what") || subtitle.contains("who") || 
-                    subtitle.contains("where") || subtitle.contains("when") || subtitle.contains("why")) {
-                    return "pregunta";
-                }
-                
-                // Response patterns
-                if (subtitle.contains("yes") || subtitle.contains("no") || subtitle.contains("ha!") ||
-                    subtitle.contains("damn") || subtitle.contains("sure")) {
-                    return "respuesta";
-                }
-                
-                // Continuation patterns
-                if (subtitle.contains("just") || subtitle.contains("yesterday") || subtitle.contains("always")) {
-                    return "continuación";
-                }
-            }
-        }
-        
-        return "otro";
-    }
-
-    /**
-     * Detect NPC conversation pattern like "P=Prnell, F=Favis" or advanced patterns.
-     */
-    private String detectNPCPattern(String prefix, java.util.List<RtxEntry> entries) {
-        if (prefix.length() >= 2) {
-            char first = prefix.charAt(0);
-            char second = prefix.charAt(1);
-            
-            // Check if this looks like a conversation pattern
-            String combinedContent = entries.stream()
-                    .map(RtxEntry::getSubtitle)
-                    .map(String::toLowerCase)
-                    .reduce("", (a, b) -> a + " " + b);
-            
-            // Analyze 4-character codes (like GTOC, GCOC)
-            if (prefix.length() == 4) {
-                return analyze4CharPattern(prefix, combinedContent);
-            }
-            
-            // Analyze 5-character codes (like GTOCA, GCOCA)
-            if (prefix.length() == 5) {
-                return analyze5CharPattern(prefix, combinedContent);
-            }
-            
-            // Standard 2-character pattern
-            String firstNPC = identifyNPCFromChar(first, combinedContent);
-            String secondNPC = identifyNPCFromChar(second, combinedContent);
-            
-            if (!firstNPC.isEmpty() && !secondNPC.isEmpty()) {
-                return String.format("%c=%s, %c=%s", 
-                        Character.toUpperCase(first), firstNPC.toUpperCase(),
-                        Character.toUpperCase(second), secondNPC.toUpperCase());
-            }
-        }
-        
-        return "";
-    }
-
-    /**
-     * Analyze 4-character patterns like GTOC, GCOC.
-     */
-    private String analyze4CharPattern(String code, String content) {
-        if (code.length() < 4) return "";
-        
-        char g = code.charAt(0); // Gorrick
-        char second = code.charAt(1); // Topic/Question
-        char third = code.charAt(2); // Special rule
-        char fourth = code.charAt(3); // Position
-        
-        StringBuilder pattern = new StringBuilder();
-        pattern.append(String.format("%c=Gorrick, ", g));
-        
-        // Identify topic based on second character
-        String topic = identifyTopicFromChar(second, content);
-        if (!topic.isEmpty()) {
-            pattern.append(String.format("%c=%s, ", second, topic));
-        }
-        
-        // Special rules for third character
-        if (third == '1') {
-            pattern.append("3rd=1 (special rule), ");
-        } else {
-            pattern.append(String.format("%c=?, ", third));
-        }
-        
-        // Fourth character position
-        String position = getPositionMeaning(fourth);
-        pattern.append(String.format("%c=%s", fourth, position));
-        
-        return pattern.toString();
-    }
-
-    /**
-     * Analyze 5-character patterns.
-     */
-    private String analyze5CharPattern(String code, String content) {
-        if (code.length() < 5) return "";
-        
-        char g = code.charAt(0); // Gorrick
-        char second = code.charAt(1); // Topic/Question
-        char third = code.charAt(2); // Special rule or continuation
-        char fourth = code.charAt(3); // Additional info
-        char fifth = code.charAt(4); // Position
-        
-        StringBuilder pattern = new StringBuilder();
-        pattern.append(String.format("%c=Gorrick, ", g));
-        
-        // Identify topic based on second character
-        String topic = identifyTopicFromChar(second, content);
-        if (!topic.isEmpty()) {
-            pattern.append(String.format("%c=%s, ", second, topic));
-        }
-        
-        // Special rules for 5-character codes
-        if (third == '1') {
-            pattern.append("3rd=1 (5-char rule), ");
-        } else {
-            pattern.append(String.format("%c=?, ", third));
-        }
-        
-        pattern.append(String.format("%c=?, %c=%s", fourth, fifth, getPositionMeaning(fifth)));
-        
-        return pattern.toString();
-    }
-
-    /**
-     * Identify topic from character based on your research.
-     */
-    private String identifyTopicFromChar(char c, String content) {
-        switch (c) {
-            case 't':
-                if (content.contains("torch")) return "Torch";
-                break;
-            case 'c':
-                if (content.contains("compass")) return "Compass";
-                break;
-            case 'f':
-                if (content.contains("feather")) return "Feather";
-                break;
-            case 'i':
-                if (content.contains("iszara")) return "Iszara";
-                break;
-            case 'l':
-                if (content.contains("league") || content.contains("pirates")) return "League";
-                break;
-            case 'm':
-                if (content.contains("maiko")) return "Maiko";
-                break;
-        }
-        return "";
-    }
-
-    /**
-     * Get position meaning for the last character.
-     */
-    private String getPositionMeaning(char c) {
-        switch (c) {
-            case 'a': return "inicio";
-            case 'b': return "continuación";
-            case 'c': return "respuesta";
-            case 'd': return "final";
-            default: return "otro";
-        }
-    }
-
-    /**
-     * Try to identify NPC from a character and content.
-     */
-    private String identifyNPCFromChar(char c, String content) {
-        switch (c) {
-            case 'p':
-                if (content.contains("prnell")) return "prnell";
-                break;
-            case 'f':
-                if (content.contains("favis")) return "favis";
-                break;
-            case 'b':
-                if (content.contains("brennan")) return "brennan";
-                break;
-            case 'c':
-                if (content.contains("cyrus")) return "cyrus";
-                break;
-            case 'g':
-                if (content.contains("gorrick")) return "gorrick";
-                break;
-            case 't':
-                if (content.contains("torch")) return "torch";
-                break;
-            case 'm':
-                if (content.contains("maiko")) return "maiko";
-                break;
-            case 'i':
-                if (content.contains("iszara")) return "iszara";
-                break;
-            case 'l':
-                if (content.contains("league") || content.contains("pirates")) return "league";
-                break;
-        }
-        return "";
-    }
 }
